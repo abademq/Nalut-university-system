@@ -52,13 +52,15 @@ jobs:
           flutter build appbundle $ARGS
           echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           echo "### Build $BUILD" >> "$GITHUB_STEP_SUMMARY"
-      - name: Signing check
-        continue-on-error: true
+      - name: Signing and manifest check
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -m2 -E "DN|SHA-256"
           AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
           echo "Permissions:"; "$AAPT" dump permissions build/app/outputs/flutter-apk/app-release.apk
+          # Google Play refuses a permission declared more than once (e.g. with different maxSdkVersion)
+          DUP=$("$AAPT" dump permissions build/app/outputs/flutter-apk/app-release.apk | grep -oE "name='[^']+'" | sort | uniq -d)
+          if [ -n "$DUP" ]; then echo "::error::permission declared twice: $DUP"; exit 1; fi
           "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -E "^package|sdkVersion|targetSdkVersion"
       # only a build signed with the release key installs over the app on phones; any other is
       # kept under another name so nothing publishes it by mistake
