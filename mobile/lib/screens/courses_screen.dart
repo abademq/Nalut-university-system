@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../config.dart';
 import '../state/session.dart';
 import '../widgets/common.dart';
+import 'staff_screens.dart';
 
 /// Courses: the administration adds and edits courses; the administration and the course's
 /// teachers set the weekly lecture times and the assessment components.
@@ -288,7 +289,15 @@ class _CourseFormScreenState extends State<CourseFormScreen> {
     if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final total = _components.fold<num>(0, (a, c) => a + (c['max_score'] as num));
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'مقرر جديد' : _code.text)),
+      appBar: AppBar(title: Text(_isNew ? 'مقرر جديد' : _code.text), actions: [
+        if (!_isNew)
+          TextButton.icon(
+            icon: const Icon(Icons.groups_outlined),
+            label: const Text('الطلبة'),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => CourseStudentsScreen(courseId: widget.courseId!, title: _title.text.isEmpty ? _code.text : _title.text))),
+          ),
+      ]),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),

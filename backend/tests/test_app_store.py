@@ -53,3 +53,16 @@ def test_own_deletion_request(client, as_, db):
     assert req.reason.startswith("بطلب صاحب الحساب")
     assert client.post("/api/me/deletion-request", headers=as_("president@nalut.edu.ly"),
                        json={"reason": "تجربة الحذف"}).status_code == 400
+
+
+def test_course_roster_with_absence_and_work(client, as_):
+    t = as_("t.ahmed@nalut.edu.ly")
+    cs101 = next(c["id"] for c in client.get("/api/courses", headers=t).json() if c["code"] == "CS101")
+    plain = client.get(f"/api/courses/{cs101}/students", headers=t).json()
+    assert plain and "absence_percent" not in plain[0]
+    rows = client.get(f"/api/courses/{cs101}/students?details=true", headers=t).json()
+    assert len(rows) == len(plain)
+    r = rows[0]
+    assert {"absence_percent", "absent", "sessions", "submitted", "assignments"} <= set(r)
+    assert r["assignments"] >= 1 and r["sessions"] >= 1
+    assert client.get(f"/api/courses/{cs101}/students?details=true", headers=as_(STUDENT)).status_code in (403, 404)

@@ -7,6 +7,7 @@ import '../config.dart';
 import '../links.dart';
 import '../state/session.dart';
 import '../widgets/common.dart';
+import 'ai_staff_screens.dart';
 
 class AssignmentsScreen extends StatefulWidget {
   const AssignmentsScreen({super.key});
@@ -421,6 +422,19 @@ class _SubmissionScreenState extends State<SubmissionScreen> {
             ),
             const SizedBox(height: 12),
             TextField(controller: _feedback, maxLines: 4, decoration: const InputDecoration(labelText: 'الملاحظات والتغذية الراجعة')),
+            IfStaffAi(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.auto_awesome, size: 18),
+                  label: const Text('اقتراح ملاحظات بالذكاء الاصطناعي'),
+                  onPressed: () async {
+                    final text = await draftFeedback(context, _sub['id'] as int);
+                    if (text != null && text.isNotEmpty && mounted) setState(() => _feedback.text = text);
+                  },
+                ),
+              ),
+            ),
             if (graded) ...[
               const SizedBox(height: 12),
               TextField(controller: _reason, decoration: const InputDecoration(labelText: 'سبب تعديل الدرجة (إلزامي عند تغييرها)')),

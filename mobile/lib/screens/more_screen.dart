@@ -7,6 +7,8 @@ import '../widgets/common.dart';
 import 'account_screen.dart';
 import 'complaints_screen.dart';
 import 'documents_screen.dart';
+import 'staff_screens.dart';
+import 'oversight_extra_screens.dart';
 import 'materials_screen.dart';
 import 'ai_screens.dart';
 import 'people_screens.dart';
@@ -97,12 +99,26 @@ class MoreScreen extends StatelessWidget {
           if (s.role != 'platform_admin')
             _tile(context, Icons.feedback_outlined, 'الشكاوى والمقترحات', const ComplaintsScreen(),
                 subtitle: s.can('complaints.manage') ? 'شكاواي والوارد إليّ' : 'أرسل شكوى أو اقتراحاً، ويمكن إخفاء اسمك'),
+          if (s.can('faculty.view') || s.can('faculty.manage'))
+            _tile(context, Icons.co_present_outlined, 'أعضاء هيئة التدريس', const PersonnelScreen(section: 'faculty'),
+                subtitle: 'الملفات الوظيفية والمقررات والمستندات'),
+          if (s.can('staff.view') || s.can('staff.manage'))
+            _tile(context, Icons.badge_outlined, 'الموظفون', const PersonnelScreen(section: 'staff'),
+                subtitle: 'الملفات الوظيفية والمستندات والتواصل'),
+          if (s.can('attendance.staff'))
+            _tile(context, Icons.qr_code_2, 'دوام الموظفين', const StaffAttendanceScreen(),
+                subtitle: 'حركة الدخول والخروج اليومية، وملخص 30 يوماً'),
           if (s.can('banners.manage'))
             _tile(context, Icons.push_pin_outlined, 'الإعلانات المثبتة', const ManageBannersScreen()),
           if (s.can('publications.manage'))
             _tile(context, Icons.add_photo_alternate_outlined, 'نشر الجداول والإعلانات', const ManagePublicationsScreen(),
                 subtitle: 'جدول محاضرات أو إعلان مصور من الكاميرا أو المعرض أو PDF'),
           if (s.can('audit.view')) _tile(context, Icons.policy_outlined, 'سجل التدقيق', const AuditScreen()),
+          if (s.can('messages.oversight') && u['faculty'] == null)
+            _tile(context, Icons.shield_outlined, 'رقابة الرسائل', const OversightScreen()),
+          if (!s.isStudent && s.role != 'platform_admin' &&
+              (s.can('users.delete') || s.can('users.manage') || s.can('students.view')))
+            _tile(context, Icons.person_remove_outlined, 'طلبات حذف الحسابات', const DeletionsScreen()),
           if (s.can('messages.moderate'))
             _tile(context, Icons.flag_outlined, 'بلاغات الرسائل', const AbuseReportsScreen()),
           if (canSendNotifications(s.user))

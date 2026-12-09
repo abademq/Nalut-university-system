@@ -304,11 +304,28 @@ def unenroll(course_id: int, student_id: int, request: Request,
 
 
 @router.get("/courses/{course_id}/students")
-def course_students(course_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def course_students(course_id: int, details: bool = False, user: User = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    """The course's students; with details, each one's absence and submitted work (the teacher's
+    roster in the app, to see at a glance who is falling behind)."""
     c = get_course_for(db, user, course_id, teach=True)
     rows = db.scalars(select(User).join(Enrollment, Enrollment.student_id == User.id).where(
         Enrollment.course_id == c.id, Enrollment.status == "active").order_by(User.full_name)).all()
-    return [{"id": u.id, "full_name": u.full_name, "code": u.code, "cohort": u.cohort} for u in rows]
+    out = [{"id": u.id, "full_name": u.full_name, "code": u.code, "cohort": u.cohort} for u in rows]
+    if details and rows:
+        from .. import attendance
+        from ..models import Assignment, Submission
+
+        published = db.scalars(select(Assignment.id).where(Assignment.course_id == c.id,
+                                                           Assignment.status == "published")).all()
+        done = dict(db.execute(select(Submission.student_id, func.count(Submission.id)).where(
+            Submission.assignment_id.in_(published or [-1]), Submission.status.in_(["submitted", "reviewed"])).group_by(
+            Submission.student_id)).all())
+        for o in out:
+            a = attendance.course_absence(db, c.id, o["id"])
+            o.update(absence_percent=a["absence_percent"], absent=a["absent"], sessions=a["sessions"],
+                     submitted=done.get(o["id"], 0), assignments=len(published))
+    return out
 
 
 @router.get("/me/academic")

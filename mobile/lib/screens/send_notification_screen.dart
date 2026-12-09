@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../config.dart';
 import '../state/session.dart';
 import '../widgets/common.dart';
+import 'ai_staff_screens.dart';
 
 const _senders = {
   'announcement': ['university_admin', 'faculty_admin', 'teacher', 'assistant'],
@@ -247,6 +248,25 @@ class _SendNotificationScreenState extends State<SendNotificationScreen> {
         const SizedBox(height: 12),
         TextField(controller: _title, maxLength: 200, decoration: const InputDecoration(labelText: 'العنوان')),
         TextField(controller: _body, maxLines: 5, decoration: const InputDecoration(labelText: 'النص')),
+        IfStaffAi(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              icon: const Icon(Icons.auto_awesome, size: 18),
+              label: const Text('تحسين الصياغة بالذكاء الاصطناعي'),
+              onPressed: () async {
+                final draft = '${_title.text.trim()}\n${_body.text.trim()}'.trim();
+                if (draft.length < 5) return showMessage(context, 'اكتب مسودة أولاً', error: true);
+                final r = await composeNotification(context, draft, _category);
+                if (r == null || !mounted) return;
+                setState(() {
+                  if ('${r['title'] ?? ''}'.isNotEmpty) _title.text = '${r['title']}';
+                  if ('${r['text'] ?? ''}'.isNotEmpty) _body.text = '${r['text']}';
+                });
+              },
+            ),
+          ),
+        ),
         SwitchListTile(value: _push, onChanged: (v) => setState(() => _push = v), title: const Text('إشعار فوري على الهاتف')),
         SwitchListTile(
           value: _sms,

@@ -5,6 +5,8 @@ import '../config.dart';
 import '../state/session.dart';
 import '../widgets/common.dart';
 import 'results_screen.dart' show resultStatus;
+import 'staff_screens.dart';
+import 'ai_staff_screens.dart';
 
 String _pct(Object? v) => v == null ? '—' : '${(v as num) % 1 == 0 ? v.toInt() : v}%';
 
@@ -243,6 +245,29 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => _open(p as Map),
               ),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('تقرير الحضور'),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AttendanceReportScreen())),
+              ),
+              if (!s.isInstructor)
+                IfStaffAi(
+                  child: FilledButton.tonalIcon(
+                    icon: const Icon(Icons.auto_awesome),
+                    label: const Text('قراءة ذكية'),
+                    onPressed: () => Navigator.push(
+                        context, MaterialPageRoute(builder: (_) => const AiReadingScreen(kind: 'narrative'))),
+                  ),
+                ),
+              if (s.can('attendance.staff'))
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.badge_outlined),
+                  label: const Text('دوام الموظفين'),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffAttendanceScreen())),
+                ),
+            ]),
             const SizedBox(height: 8),
             if (s.isAdmin)
               Row(children: [
