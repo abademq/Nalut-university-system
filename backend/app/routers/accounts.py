@@ -105,6 +105,41 @@ def request_deletion(uid: int, body: ReasonIn, request: Request, user: User = De
     return {"id": req.id, "status": req.status}
 
 
+@router.get("/me/deletion-request")
+def my_deletion_request(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The account holder's own latest deletion request, if any."""
+    r = db.scalar(select(AccountDeletionRequest).where(AccountDeletionRequest.target_id == user.id)
+                  .order_by(AccountDeletionRequest.id.desc()).limit(1))
+    return {"id": r.id, "status": r.status, "created_at": r.created_at, "decision_note": r.decision_note} if r else None
+
+
+@router.post("/me/deletion-request")
+def request_own_deletion(body: ReasonIn, request: Request, user: User = Depends(get_current_user),
+                         db: Session = Depends(get_db)):
+    """Anyone may ask for their own account and its data to be deleted; the administration that
+    decides deletions is notified (as for a request filed by a colleague)."""
+    if permissions.is_platform(user) or user.role in (Role.UNIVERSITY_ADMIN, Role.FACULTY_ADMIN):
+        raise HTTPException(status_code=400, detail="حسابات الإدارة تُحذف من إدارة الجامعة مباشرة")
+    if db.scalar(select(AccountDeletionRequest.id).where(AccountDeletionRequest.target_id == user.id,
+                                                         AccountDeletionRequest.status == "pending")):
+        raise HTTPException(status_code=400, detail="لديك طلب حذف قيد النظر")
+    req = AccountDeletionRequest(university_id=user.university_id, target_id=user.id, target_name=user.full_name,
+                                 target_code=user.code, target_role=user.role, target_faculty_id=user.faculty_id,
+                                 reason=f"بطلب صاحب الحساب: {body.reason.strip()}"[:500], requested_by=user.id)
+    db.add(req)
+    db.flush()
+    wide = tenant_settings(db, user)["accounts"].get("deletion_approver") == "university"
+    deciders = [i for i in permissions.holders(db, user.university_id, KEY, None if wide else user.faculty_id)
+                if i != user.id]
+    notifications.notify_users(db, user.university_id, deciders, "طلب حذف حساب من صاحبه",
+                               f"{user.full_name} يطلب حذف حسابه: {body.reason.strip()}", priority="important",
+                               link="#/deletions")
+    audit.record(db, "user.deletion_requested", actor=user, target_type="user", target_id=user.id,
+                 details={"name": user.full_name, "code": user.code, "self": True}, ip=client_ip(request))
+    db.commit()
+    return {"id": req.id, "status": req.status}
+
+
 def _out(db: Session, r: AccountDeletionRequest, viewer: User) -> dict:
     names = {u.id: u.full_name for u in db.scalars(select(User).where(
         User.id.in_({x for x in (r.requested_by, r.decided_by) if x} or {-1})))}

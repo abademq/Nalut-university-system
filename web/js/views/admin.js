@@ -333,7 +333,35 @@ export function LaunchView({ user }) {
   }
   return html`<div><h1>شاشة البداية والنغمات</h1><${Async} state=${state}>${(d) => html`
     <${LaunchSettings} data=${d} universityId=${user.university?.id} onSaved=${state.reload} />
-    <${ToneSettings} data=${d} onSaved=${state.reload} />`}<//></div>`;
+    <${ToneSettings} data=${d} onSaved=${state.reload} />
+    <${AppVersionSettings} data=${d} onSaved=${state.reload} />`}<//></div>`;
+}
+
+/** The app's versions: below the minimum build it must be updated before going on. */
+function AppVersionSettings({ data, onSaved }) {
+  const a = data.effective.app || {};
+  const [v, bind] = useForm({ min_build: a.min_build || 0, latest_build: a.latest_build || 0, android_url: a.android_url || "",
+    ios_url: a.ios_url || "", message: a.message || "", contact_email: a.contact_email || "", developer_name: a.developer_name || "" });
+  const [submit, busy, error] = useSubmit(async () => {
+    await api.put("/api/settings", { settings: { app: { ...v, min_build: Number(v.min_build) || 0, latest_build: Number(v.latest_build) || 0 } } });
+    toast("حُفظت إعدادات التطبيق");
+    onSaved();
+  });
+  return html`<form class="card" onSubmit=${submit}><h3>تحديث التطبيق والمتاجر</h3><${ErrorBox} error=${error} />
+    <p class="small muted">رقم الإصدار (Build) يظهر في التطبيق: المزيد ← حسابي. أي نسخة أقدم من «أقل إصدار مسموح» تتوقف عن العمل
+      وتعرض شاشة تطلب التحديث مع زر لصفحة التطبيق في المتجر. النسخ الأقدم من «أحدث إصدار» يظهر لها تنبيه تحديث يمكن تأجيله. 0 = إيقاف.</p>
+    <div class="form-grid">
+      <div class="field"><label>أقل إصدار مسموح (تحديث إجباري)</label><input type="number" min="0" ...${bind("min_build")} /></div>
+      <div class="field"><label>أحدث إصدار (تنبيه اختياري)</label><input type="number" min="0" ...${bind("latest_build")} /></div>
+      <div class="field"><label>رابط Google Play</label><input class="ltr" ...${bind("android_url")} placeholder="https://play.google.com/store/apps/details?id=..." /></div>
+      <div class="field"><label>رابط App Store</label><input class="ltr" ...${bind("ios_url")} placeholder="https://apps.apple.com/app/..." /></div></div>
+    <div class="field"><label>رسالة التحديث (اختياري)</label><input ...${bind("message")} maxlength="300" placeholder="يتوفر إصدار جديد من التطبيق فيه تحسينات مهمة. حدّث التطبيق للمتابعة." /></div>
+    <h4>بيانات صفحتي الخصوصية وحذف الحساب</h4>
+    <p class="small muted">تظهر في <a href="/privacy" target="_blank" rel="noopener">/privacy</a> و <a href="/delete-account" target="_blank" rel="noopener">/delete-account</a>، وهما الرابطان المطلوبان في متجر Google Play.</p>
+    <div class="form-grid">
+      <div class="field"><label>بريد التواصل للخصوصية</label><input class="ltr" type="email" ...${bind("contact_email")} /></div>
+      <div class="field"><label>الجهة المطوّرة</label><input ...${bind("developer_name")} maxlength="120" /></div></div>
+    <button disabled=${busy}>حفظ</button></form>`;
 }
 
 /** The tone each kind of notification plays on phones; saved on its own. */

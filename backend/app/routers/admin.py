@@ -837,6 +837,10 @@ def put_settings(body: SettingsIn, request: Request, user: User = Depends(STAFF_
         if not acting:
             raise forbidden("شاشة البداية ونغمة التشغيل يحددها مشرف المنصة فقط")
         body.settings["launch"] = validate_launch({**current["launch"], **(body.settings["launch"] or {})})
+    if "app" in body.settings:
+        if not acting:
+            raise forbidden("إصدارات التطبيق وروابط المتاجر يحددها مشرف المنصة فقط")
+        body.settings["app"] = {**current["app"], **(body.settings["app"] or {})}
     validate_policies(body.settings)
     uni = db.get(University, user.university_id)
     merged = dict(uni.settings or {})
@@ -844,6 +848,10 @@ def put_settings(body: SettingsIn, request: Request, user: User = Depends(STAFF_
     if "permissions" in body.settings:
         merged["_permissions_v"] = 2  # saved by the platform: never re-adjusted at start-up (db.py)
     uni.settings = merged
+    if "app" in body.settings:
+        from .launch import reset_app_cache
+
+        reset_app_cache()
     audit.record(db, "settings.updated", actor=user, target_type="university", target_id=uni.id,
                  details={"keys": sorted(body.settings)}, ip=client_ip(request))
     db.commit()

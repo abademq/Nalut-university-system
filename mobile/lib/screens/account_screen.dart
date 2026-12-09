@@ -101,7 +101,114 @@ class AccountScreen extends StatelessWidget {
             },
           ),
         ),
+        if (!const {'platform_admin', 'university_admin', 'faculty_admin'}.contains(s.role))
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.person_remove_outlined),
+              title: const Text('طلب حذف الحساب'),
+              subtitle: const Text('حذف حسابك وبياناته نهائياً بعد موافقة الإدارة'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DeleteAccountScreen())),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text('الإصدار ${appBuild > 0 ? appBuild : 'تجريبي'}',
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+        ),
       ]),
+    );
+  }
+}
+
+/// Asking for one's own account and data to be deleted (also described at /delete-account).
+class DeleteAccountScreen extends StatefulWidget {
+  const DeleteAccountScreen({super.key});
+
+  @override
+  State<DeleteAccountScreen> createState() => _DeleteAccountScreenState();
+}
+
+class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
+  final _reason = TextEditingController();
+  Map<String, dynamic>? _last;
+  bool _loaded = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<Session>().api.get('/api/me/deletion-request').then((r) {
+      if (mounted) {
+        setState(() {
+          _last = r as Map<String, dynamic>?;
+          _loaded = true;
+        });
+      }
+    }).catchError((_) {
+      if (mounted) setState(() => _loaded = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_reason.text.trim().length < 5) return showMessage(context, 'اكتب السبب (5 أحرف على الأقل)', error: true);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف الحساب نهائياً؟'),
+        content: const Text('عند موافقة الإدارة يُحذف حسابك وبياناته ولا يمكن استرجاعها.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إرسال الطلب')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await context.read<Session>().api.post('/api/me/deletion-request', {'reason': _reason.text.trim()});
+      if (!mounted) return;
+      showMessage(context, 'أُرسل طلب الحذف إلى الإدارة، وسيصلك إشعار بقرارها');
+      setState(() => _last = {'status': (r as Map)['status']});
+    } catch (e) {
+      if (mounted) showMessage(context, e, error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = {'pending': 'قيد النظر', 'approved': 'تمت الموافقة', 'rejected': 'مرفوض'};
+    final pending = _last?['status'] == 'pending';
+    return Scaffold(
+      appBar: AppBar(title: const Text('طلب حذف الحساب')),
+      body: !_loaded
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(padding: const EdgeInsets.all(16), children: [
+              const Text('يُحذف حسابك نهائياً مع بياناته: الملف الشخصي، الصور، الملفات المرفوعة، والرسائل. '
+                  'تحتفظ الجامعة بالسجل الأكاديمي الرسمي وفق لوائحها.'),
+              const SizedBox(height: 12),
+              if (_last != null)
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: Text('آخر طلب: ${labels[_last!['status']] ?? _last!['status']}'),
+                    subtitle: _last!['decision_note'] != null ? Text('${_last!['decision_note']}') : null,
+                  ),
+                ),
+              if (!pending) ...[
+                TextField(controller: _reason, maxLength: 500, decoration: const InputDecoration(labelText: 'السبب')),
+                const SizedBox(height: 8),
+                FilledButton(onPressed: _busy ? null : _send, child: const Text('إرسال طلب الحذف')),
+              ],
+            ]),
     );
   }
 }

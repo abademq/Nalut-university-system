@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../links.dart';
 import '../state/session.dart';
 import '../widgets/banners.dart';
+import '../widgets/update_screen.dart';
 import 'assignments_screen.dart';
 import 'attendance_manage_screen.dart';
 import 'attendance_screen.dart';
@@ -32,6 +33,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _poll = Timer.periodic(const Duration(seconds: 60), (_) => context.read<Session>().refreshUnread());
+    // an optional update is offered once, after the home screen is up
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final s = context.read<Session>();
+      if (s.updateAvailable == null) await s.checkVersion();
+      if (mounted) await offerUpdate(context);
+    });
   }
 
   @override
@@ -46,6 +53,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       final s = context.read<Session>();
       s.refreshUnread();
+      s.checkVersion(); // a minimum build set while the app was in the background stops it now
       // e.g. notifications were just allowed in the phone's settings: register without asking
       if (s.push != null && s.push!.status != 'registered' && s.push!.status != 'no_firebase') {
         s.registerPush();

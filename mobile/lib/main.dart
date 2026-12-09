@@ -11,6 +11,7 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'widgets/splash.dart';
 import 'state/session.dart';
+import 'widgets/update_screen.dart';
 
 Future<void> main() async {
   // Plugins (secure storage, Firebase) talk to the OS through platform channels,
@@ -73,6 +74,8 @@ class UniversityApp extends StatelessWidget {
           home: home,
         ),
         child: Consumer<Session>(builder: (context, s, _) {
+          final required = s.updateRequired;
+          if (required != null) return UpdateRequiredScreen(info: required);
           final page = switch (s.status) {
             SessionStatus.loading => const SplashView(),
             SessionStatus.signedOut => const LoginScreen(),

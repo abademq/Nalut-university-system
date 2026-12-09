@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 const String defaultServerUrl =
     String.fromEnvironment('SERVER_URL', defaultValue: 'https://nalut.abade.ly');
 
+/// The build number of this copy of the app (set by the release build: --dart-define=APP_BUILD=…).
+/// The server compares it with the minimum build the administration requires; 0 (a local build)
+/// is never stopped.
+const int appBuild = int.fromEnvironment('APP_BUILD');
+
 class AppColors {
   static const primary = Color(0xFFC9A646); // soft gold of the logo: fills and highlights
   static const onPrimary = Color(0xFF231B05); // text on gold

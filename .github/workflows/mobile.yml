@@ -42,15 +42,24 @@ jobs:
           echo "::add-mask::$PASSWORD"
           echo "NUS_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - name: Build APK
-        run: >-
-          flutter build apk --release --build-number=$((1000 + ${{ github.run_number }}))
-          --dart-define=SERVER_URL=${{ github.event.inputs.server_url || 'https://nalut.abade.ly' }}
+      # the build number goes into the app too (APP_BUILD): the server compares it with the minimum
+      # build set by the platform administrator and stops older copies until they are updated
+      - name: Build APK and app bundle
+        run: |
+          BUILD=$((1000 + ${{ github.run_number }}))
+          ARGS="--release --build-number=$BUILD --dart-define=APP_BUILD=$BUILD --dart-define=SERVER_URL=${{ github.event.inputs.server_url || 'https://nalut.abade.ly' }}"
+          flutter build apk $ARGS
+          flutter build appbundle $ARGS
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "### Build $BUILD" >> "$GITHUB_STEP_SUMMARY"
       - name: Signing check
         continue-on-error: true
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | grep -m2 -E "DN|SHA-256"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          echo "Permissions:"; "$AAPT" dump permissions build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk | grep -E "^package|sdkVersion|targetSdkVersion"
       # only a build signed with the release key installs over the app on phones; any other is
       # kept under another name so nothing publishes it by mistake
       - uses: actions/upload-artifact@v4
@@ -58,6 +67,12 @@ jobs:
           name: ${{ steps.key.outputs.signed == 'true' && 'nalut-university-apk' || 'nalut-university-apk-unsigned' }}
           path: mobile/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
+      # the bundle for Google Play (signed with the same release key, which Play uses as the upload key)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.key.outputs.signed == 'true' && 'nalut-university-aab' || 'nalut-university-aab-unsigned' }}
+          path: mobile/build/app/outputs/bundle/release/app-release.aab
+          retention-days: 90
 
   # Every new build of the default branch goes straight to https://<domain>/download,
   # through the same restricted deploy key (deploy/nus-update checks it is a real APK).

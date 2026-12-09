@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/foundation.dart';
 
@@ -11,6 +13,40 @@ enum SessionStatus { loading, signedOut, signedIn }
 class Session extends ChangeNotifier {
   Session({required this.api, required this.store, this.push}) {
     api.onSessionExpired = _expired;
+    api.onUpdateRequired = (info) {
+      if (updateRequired != null) return;
+      updateRequired = info;
+      notifyListeners();
+    };
+  }
+
+  /// Set when this build is older than the minimum the administration requires: the app then
+  /// shows only the update screen. [updateAvailable]: a newer build exists (an optional prompt).
+  Map<String, dynamic>? updateRequired;
+  Map<String, dynamic>? updateAvailable;
+
+  /// Asks the server about this build (at start-up and when the app comes back to the screen).
+  Future<void> checkVersion() async {
+    if (appBuild <= 0) return;
+    try {
+      final v = await api.get('/api/app/version?platform=${ApiClient.platformName}&build=$appBuild')
+          as Map<String, dynamic>;
+      if (v['update_required'] == true) {
+        updateRequired = v;
+      } else {
+        updateRequired = null;
+        updateAvailable = v['update_available'] == true ? v : null;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  /// The store page to update from; without one, the server's own download page (Android).
+  String? storeUrl(Map<String, dynamic> info) {
+    final url = (info['store_url'] as String?) ?? '';
+    if (url.isNotEmpty) return url;
+    if (ApiClient.platformName == 'android') return '${api.baseUrl.replaceAll(RegExp(r'/+$'), '')}/download';
+    return null;
   }
 
   final ApiClient api;
@@ -53,6 +89,7 @@ class Session extends ChangeNotifier {
     } catch (_) {}
     try {
       api.baseUrl = await store.read(StoreKeys.serverUrl) ?? defaultServerUrl;
+      unawaited(checkVersion());
       profile = await api.restore().timeout(const Duration(seconds: 15));
     } catch (e) {
       debugPrint('session restore failed: $e');

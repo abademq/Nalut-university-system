@@ -102,3 +102,55 @@ def delete_image(request: Request, user: User = Depends(_platform_admin), db: Se
                      target_id=user.university_id, ip=client_ip(request))
         db.commit()
     return {"image_version": None}
+
+
+# --------------------------------------------------------------------------- app versions
+# The app sends X-App-Platform (android | ios) and X-App-Build with every request. Below the
+# minimum build set by the administration, every API call answers 426 and the app shows a full
+# screen asking to update, with a button to its store page; below the latest build it only offers
+# the update. A build of 0 (a local build) is never stopped.
+
+_APP_CACHE: dict = {"at": 0.0, "cfg": None}
+
+
+def app_versions(db: Session | None = None) -> dict:
+    """The app section of the main university's settings, cached for a minute."""
+    import time
+
+    from ..db import SessionLocal
+    from ..deps import main_university
+
+    if _APP_CACHE["cfg"] is not None and time.monotonic() - _APP_CACHE["at"] < 60:
+        return _APP_CACHE["cfg"]
+    own = db is None
+    db = db or SessionLocal()
+    try:
+        uni = main_university(db)
+        cfg = dict(effective_settings(uni)["app"]) if uni else {}
+    finally:
+        if own:
+            db.close()
+    _APP_CACHE.update(at=time.monotonic(), cfg=cfg)
+    return cfg
+
+
+def reset_app_cache() -> None:
+    _APP_CACHE["cfg"] = None
+
+
+def version_state(cfg: dict, platform: str, build: int) -> dict:
+    platform = "ios" if platform == "ios" else "android"
+    # empty: the app falls back to the server's own /download page (Android) or shows no button
+    url = (cfg.get("ios_url") if platform == "ios" else cfg.get("android_url")) or ""
+    mn, latest = int(cfg.get("min_build") or 0), int(cfg.get("latest_build") or 0)
+    return {"platform": platform, "build": build, "min_build": mn, "latest_build": max(latest, mn),
+            "update_required": bool(build and mn and build < mn),
+            "update_available": bool(build and max(latest, mn) and build < max(latest, mn)),
+            "store_url": url,
+            "message": cfg.get("message") or "يتوفر إصدار جديد من التطبيق فيه تحسينات مهمة. حدّث التطبيق للمتابعة."}
+
+
+@router.get("/version")
+def version(platform: str = "android", build: int = 0, db: Session = Depends(get_db)):
+    """Public: whether this build of the app must (or may) be updated, and where to."""
+    return version_state(app_versions(db), platform, build)

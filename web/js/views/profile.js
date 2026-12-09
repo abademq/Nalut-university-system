@@ -105,5 +105,29 @@ export function ProfileView({ user }) {
       ${selfEdit(user) ? null : html`<p class="small muted">لتعديل البيانات الأساسية تواصل مع إدارة الكلية.</p>`}
       ${["staff", "faculty_admin", "teacher", "assistant"].includes(user.role) ? html`<a class="btn secondary small" href="#/personnel/me">ملفي الوظيفي</a>` : null}</div>
     <div class="grid cols-2">${selfEdit(user) ? html`<${EditDetails} user=${user} />` : null}<${ChangePassword} /><${Mfa} user=${user} /><${NotificationChoices} /><${Sessions} /></div>
+    ${!["platform_admin", "university_admin", "faculty_admin"].includes(user.role) ? html`<${OwnDeletion} />` : null}
   </div>`;
+}
+
+
+// Asking for one's own account and data to be deleted (also described on the public /delete-account page).
+function OwnDeletion() {
+  const state = useAsync(() => api.get("/api/me/deletion-request"), []);
+  const [v, bind, setV] = useForm({ reason: "" });
+  const [submit, busy, error] = useSubmit(async () => {
+    if (!confirm("سيُحذف حسابك وبياناته نهائياً عند موافقة الإدارة. متابعة؟")) return;
+    await api.post("/api/me/deletion-request", { reason: v.reason });
+    toast("أُرسل طلب الحذف إلى الإدارة");
+    setV({ reason: "" });
+    state.reload();
+  });
+  const r = state.data;
+  const LABEL = { pending: "قيد النظر", approved: "تمت الموافقة", rejected: "مرفوض" };
+  return html`<div class="card"><h3>طلب حذف الحساب</h3>
+    <p class="small muted">يُحذف الحساب وبياناته نهائياً بعد موافقة الإدارة. السجل الأكاديمي الرسمي تحتفظ به الجامعة وفق لوائحها.
+      <a href="/delete-account" target="_blank" rel="noopener">التفاصيل</a></p>
+    ${r ? html`<p>آخر طلب: <b>${LABEL[r.status] || r.status}</b> · ${fmtDate(r.created_at)}${r.decision_note ? ` · ${r.decision_note}` : ""}</p>` : null}
+    ${!r || r.status !== "pending" ? html`<form onSubmit=${submit}><${ErrorBox} error=${error} />
+      <div class="field"><label>السبب</label><input ...${bind("reason")} required minlength="5" maxlength="500" /></div>
+      <button class="secondary" disabled=${busy}>إرسال طلب الحذف</button></form>` : null}</div>`;
 }

@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io' show HttpDate;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:http/http.dart' as http;
+
+import '../config.dart';
 
 import 'token_store.dart';
 
@@ -37,6 +40,11 @@ class ApiClient {
   String? _accessToken;
   void Function()? onSessionExpired;
 
+  /// Called when the server says this build is too old to go on (HTTP 426).
+  void Function(Map<String, dynamic> info)? onUpdateRequired;
+
+  static String get platformName => defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android';
+
   bool get hasAccessToken => _accessToken != null;
 
   Uri _uri(String path) => Uri.parse('${baseUrl.replaceAll(RegExp(r'/+$'), '')}$path');
@@ -44,10 +52,19 @@ class ApiClient {
   Map<String, String> _headers({bool json = false, Map<String, String>? extra}) => {
         'Accept': 'application/json',
         'X-Client': 'mobile',
+        'X-App-Platform': platformName,
+        if (appBuild > 0) 'X-App-Build': '$appBuild',
         if (json) 'Content-Type': 'application/json',
         if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
         ...?extra,
       };
+
+  void _updateRequired(String body) {
+    try {
+      final data = jsonDecode(body);
+      if (data is Map<String, dynamic>) onUpdateRequired?.call(data);
+    } catch (_) {}
+  }
 
   static String _errorMessage(int status, String body) {
     try {
@@ -101,6 +118,7 @@ class ApiClient {
       }
     }
     final body = utf8.decode(res.bodyBytes);
+    if (res.statusCode == 426) _updateRequired(body);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(res.statusCode, _errorMessage(res.statusCode, body));
     }
@@ -117,6 +135,7 @@ class ApiClient {
     call() => _http.get(_uri(path), headers: _headers());
     var res = await _send(call);
     if (res.statusCode == 401 && await refresh()) res = await _send(call);
+    if (res.statusCode == 426) _updateRequired(utf8.decode(res.bodyBytes));
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(res.statusCode, _errorMessage(res.statusCode, utf8.decode(res.bodyBytes)));
     }

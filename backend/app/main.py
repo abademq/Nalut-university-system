@@ -20,6 +20,7 @@ from .routers import (
     checkpoints,
     complaints,
     documents,
+    legal,
     materials,
     ai,
     archive,
@@ -93,6 +94,25 @@ CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; 
 
 
 @app.middleware("http")
+async def app_version_gate(request: Request, call_next):
+    """An app build below the minimum set by the administration gets 426 on every API call
+    (except the version check itself), so it cannot go on until it is updated."""
+    build = request.headers.get("x-app-build")
+    path = request.url.path
+    if build and build.isdigit() and int(build) > 0 and path.startswith("/api/") \
+            and not path.startswith(("/api/app/", "/api/health")):
+        from starlette.concurrency import run_in_threadpool
+
+        from .routers.launch import app_versions, version_state
+
+        cfg = await run_in_threadpool(app_versions)
+        state = version_state(cfg, request.headers.get("x-app-platform", "android"), int(build))
+        if state["update_required"]:
+            return JSONResponse({"detail": state["message"], **state}, status_code=426)
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def security_headers(request: Request, call_next):
     response = await call_next(request)
     h = response.headers
@@ -122,7 +142,7 @@ async def unhandled(request: Request, exc: Exception):  # pragma: no cover - saf
     return JSONResponse({"detail": "حدث خطأ غير متوقع"}, status_code=500)
 
 
-for r in (auth, admin, accounts, complaints, documents, materials, ai, courses, assignments, grades, notifications, attendance, messages, requests, files, reports,
+for r in (auth, admin, accounts, complaints, documents, legal, materials, ai, courses, assignments, grades, notifications, attendance, messages, requests, files, reports,
           banners, archive, publications, launch, personnel, programs, regulations, imports, download):
     app.include_router(r.router)
 app.include_router(checkpoints.router)

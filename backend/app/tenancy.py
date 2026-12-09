@@ -124,6 +124,18 @@ DEFAULT_SETTINGS: dict = {
         "tones": {"normal": "chime", "important": "rising", "urgent": "alarm", "official_warning": "siren"},
     },
     # the app's launch screen and start-up sound; set by the platform administrator only
+    # the mobile app's versions (build numbers): below min_build it must update before going on;
+    # below latest_build it is told an update exists. 0 turns each check off.
+    "app": {
+        "min_build": 0,
+        "latest_build": 0,
+        "android_url": "https://play.google.com/store/apps/details?id=ly.edu.nalut.nalut_university",
+        "ios_url": "",
+        "message": "",
+        # shown on the public privacy and account-deletion pages (Google Play asks for one)
+        "contact_email": "",
+        "developer_name": "",
+    },
     "launch": {
         "enabled": True,
         "duration_ms": 1800,  # minimum time on screen, 0-6000
@@ -217,6 +229,7 @@ NUMBER_LIMITS = {
     ("notifications", "due_reminder_hours"): (1, 168), ("messaging", "max_attachment_mb"): (1, 25),
     ("notifications", "sms_price"): (0, 100),
     ("documents", "valid_days"): (0, 3650),
+    ("app", "min_build"): (0, 2_000_000_000), ("app", "latest_build"): (0, 2_000_000_000),
     ("materials", "max_pending_per_student"): (1, 50),
     ("registration", "max_credits_per_term"): (0, 60), ("registration", "min_credits_per_term"): (0, 60),
 }
@@ -230,7 +243,7 @@ NUMBER_LABELS = {
     "limit_absence_percent": "حد الغياب", "review_threshold": "درجة المراجعة", "default_radius_m": "نطاق القاعة",
     "selfie_retention_days": "مدة الاحتفاظ بالصور", "pass_mark": "درجة النجاح",
     "low_performance_percent": "حد الأداء الضعيف", "due_reminder_hours": "التذكير قبل التسليم",
-    "max_attachment_mb": "حجم المرفق", "sms_price": "سعر الرسالة النصية", "valid_days": "مدة صلاحية الوثيقة", "max_pending_per_student": "ملفات الطالب قيد المراجعة",
+    "max_attachment_mb": "حجم المرفق", "sms_price": "سعر الرسالة النصية", "valid_days": "مدة صلاحية الوثيقة", "min_build": "أقل إصدار مسموح", "latest_build": "أحدث إصدار", "max_pending_per_student": "ملفات الطالب قيد المراجعة",
     "max_credits_per_term": "الحد الأعلى للوحدات في الفصل", "min_credits_per_term": "الحد الأدنى للوحدات في الفصل",
 }
 RISK_SIGNALS = ("outside_geofence", "no_device_id", "shared_device", "device_used_by_other_account",
@@ -295,6 +308,19 @@ def validate_policies(changes: dict) -> None:
         if not isinstance(mutable, dict) or not set(mutable) <= set(Role.ALL) - {Role.PLATFORM_ADMIN} or any(
                 not isinstance(v, list) or not set(v) <= set(TOPICS) for v in mutable.values()):
             bad("أنواع الإشعارات القابلة للإيقاف غير صحيحة")
+    app_cfg = changes.get("app") or {}
+    for k in ("android_url", "ios_url"):
+        v = app_cfg.get(k)
+        if v not in (None, "") and (not isinstance(v, str) or not v.startswith("https://") or len(v) > 300):
+            bad("رابط المتجر يبدأ بـ https:// (حتى 300 حرف)")
+    em = app_cfg.get("contact_email")
+    if em not in (None, "") and (not isinstance(em, str) or "@" not in em or len(em) > 120 or " " in em.strip()):
+        bad("بريد التواصل غير صحيح")
+    dn = app_cfg.get("developer_name")
+    if dn is not None and (not isinstance(dn, str) or len(dn) > 120):
+        bad("اسم الجهة المطوّرة حتى 120 حرفاً")
+    if app_cfg.get("message") is not None and (not isinstance(app_cfg["message"], str) or len(app_cfg["message"]) > 300):
+        bad("رسالة التحديث حتى 300 حرف")
     ws = (changes.get("attendance") or {}).get("staff_work_start")
     if ws is not None:
         import re
